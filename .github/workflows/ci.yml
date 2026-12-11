@@ -1,0 +1,157 @@
+name: ci
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      run_bench:
+        description: "Also run the full benchmark on the Linux runner and upload the result"
+        type: boolean
+        default: false
+
+jobs:
+  build-test:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, cc: gcc,   cxx: g++ }
+          - { os: ubuntu-latest, cc: clang, cxx: clang++ }
+          - { os: macos-latest,  cc: clang, cxx: clang++ }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Boost (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libboost-dev
+      - name: Install Boost (macOS) and put Homebrew headers on the include path
+        if: runner.os == 'macOS'
+        run: |
+          brew install boost
+          echo "CPLUS_INCLUDE_PATH=$(brew --prefix)/include" >> "$GITHUB_ENV"
+
+      # GitHub's Linux kernels use high ASLR entropy that breaks ThreadSanitizer's shadow memory.
+      - name: Work around TSan + ASLR (Linux)
+        if: runner.os == 'Linux'
+        run: sudo sysctl vm.mmap_rnd_bits=28
+
+      - name: Configure (Release + ThreadSanitizer tests + moodycamel)
+        run: >
+          cmake -S . -B build
+          -DCMAKE_BUILD_TYPE=Release -DSPSC_TSAN=ON -DSPSC_FETCH_MOODYCAMEL=ON
+          -DCMAKE_CXX_COMPILER=${{ matrix.cxx }}
+      - name: Build
+        run: cmake --build build -j
+      - name: Test (unit + TSan stress + benchmark smoke)
+        run: ctest --test-dir build --output-on-failure
+
+  # AddressSanitizer + UndefinedBehaviorSanitizer (UB is fatal) over tests AND the benchmark (all modes,
+  # including fork + shared memory), with both compilers; then the differential model test and a short
+  # coverage-guided libFuzzer run.
+  sanitizers:
+    strategy:
+      fail-fast: false
+      matrix:
+        cxx: [g++, clang++]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y libboost-dev
+      - name: Configure (ASan + UBSan)
+        run: >
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DSPSC_ASAN=ON
+          -DCMAKE_CXX_COMPILER=${{ matrix.cxx }}
+      - run: cmake --build build -j
+      - name: Test (unit, harness, shm, differential, bench smoke)
+        run: ctest --test-dir build --output-on-failure
+
+  fuzz:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the libFuzzer target
+        run: >
+          cmake -S . -B build -DSPSC_FUZZ=ON -DCMAKE_CXX_COMPILER=clang++ &&
+          cmake --build build -j --target spsc_fuzz
+      - name: Fuzz for 60 s from the seed corpus (any mismatch or sanitizer error fails the job)
+        run: |
+          mkdir -p /tmp/corpus && cp tests/fuzz_corpus/* /tmp/corpus/
+          ./build/spsc_fuzz /tmp/corpus -max_total_time=60 -max_len=4096 -print_final_stats=1
+      - name: Upload crash artifacts
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fuzz-crashes
+          path: |
+            crash-*
+            oom-*
+            timeout-*
+
+  # Install to a temp prefix and build/run an external project with find_package(spsc).
+  install:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash scripts/check_install.sh
+
+  # Line coverage of the header-only library must stay above a floor (measured: 98.3 % on one CPU).
+  coverage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install gcovr
+      - name: Coverage (fails below 95 % line coverage)
+        run: MIN_LINE_COVERAGE=95 bash scripts/coverage.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: coverage-html
+          path: build-coverage/html/
+
+  # Weakens one memory ordering at a time and requires the TSan test suite to fail (see
+  # scripts/mutation_test.sh). Slow on small machines (~15 min), so it is its own job.
+  mutation:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Work around TSan + ASLR
+        run: sudo sysctl vm.mmap_rnd_bits=28
+      - name: Mutation test (every weakened ordering must be caught)
+        run: bash scripts/mutation_test.sh   # ordering, logic and memory-safety mutants; two detectors each
+
+  # Memory-model evidence: herd7 on the ARMv8 / x86-TSO / C++11 models, compiler-output checks, and the
+  # unit tests as AArch64 machine code under QEMU (portability only, not weak-memory evidence).
+  memory-model:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ocaml/setup-ocaml@v3
+        with:
+          ocaml-compiler: "4.14"
+      - name: Install herd7
+        run: opam install -y herdtools7
+      - name: Install cross compiler and QEMU
+        run: sudo apt-get update && sudo apt-get install -y g++-aarch64-linux-gnu g++-riscv64-linux-gnu g++-powerpc64le-linux-gnu qemu-user
+      - name: Litmus tests (exhaustive, ARMv8 + x86-TSO + C++11)
+        run: opam exec -- bash scripts/check_litmus.sh
+      - name: Code generation (x86-64, AArch64, RISC-V, POWER)
+        run: bash scripts/check_codegen.sh
+      - name: Tests as AArch64 code under QEMU
+        run: bash scripts/check_aarch64_qemu.sh
+      - name: Tests as RISC-V code under QEMU
+        run: ARCH=riscv64 bash scripts/check_aarch64_qemu.sh
+
+  bench-linux:
+    if: github.event_name == 'workflow_dispatch' && inputs.run_bench
+    needs: build-test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y libboost-dev
+      - name: "Full pinned benchmark (shared runner, expect noise; use your own hardware for real numbers)"
+        run: scripts/run_pinned_linux.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bench-results
+          path: results/

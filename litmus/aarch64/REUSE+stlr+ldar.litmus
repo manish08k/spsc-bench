@@ -1,0 +1,12 @@
+AArch64 REUSE+stlr+ldar
+"SPSC slot reuse, correct: consumer reads the slot then STLR head; producer LDAR head then overwrites the slot. The consumer must never read the overwrite"
+(* EXPECT: Never *)
+{
+0:X1=slot; 0:X3=head;
+1:X1=slot; 1:X3=head;
+}
+ P0           | P1           ;
+ LDR W0,[X1]  | LDAR W0,[X3] ;
+ MOV W4,#1    | MOV W2,#2    ;
+ STLR W4,[X3] | STR W2,[X1]  ;
+exists (0:X0=2 /\ 1:X0=1)

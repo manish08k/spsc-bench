@@ -1,0 +1,13 @@
+C MP+rel+rlx
+"ablation: relaxed consume"
+(* EXPECT: Sometimes *)
+{ }
+P0 (atomic_int* slot, atomic_int* tail) {
+  atomic_store_explicit(slot, 1, memory_order_relaxed);
+  atomic_store_explicit(tail, 1, memory_order_release);
+}
+P1 (atomic_int* slot, atomic_int* tail) {
+  int r0 = atomic_load_explicit(tail, memory_order_relaxed);
+  int r1 = atomic_load_explicit(slot, memory_order_relaxed);
+}
+exists (1:r0=1 /\ 1:r1=0)

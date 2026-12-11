@@ -1,0 +1,16 @@
+PPC REUSE+nofence+ctrlisync
+"ablation: consumer frees the slot without lwsync: load buffering"
+(* EXPECT: Sometimes *)
+{
+0:r2=slot; 0:r5=head;
+1:r2=slot; 1:r5=head;
+}
+ P0           | P1           ;
+ lwz r1,0(r2) | lwz r1,0(r5) ;
+ li r4,1      | cmpw r1,r1   ;
+ stw r4,0(r5) | beq LC00     ;
+              | LC00:        ;
+              | isync        ;
+              | li r6,2      ;
+              | stw r6,0(r2) ;
+exists (0:r1=2 /\ 1:r1=1)

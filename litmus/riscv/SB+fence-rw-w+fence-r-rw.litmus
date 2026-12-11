@@ -1,0 +1,14 @@
+RISCV SB+fence-rw-w+fence-r-rw
+"ablation: release/acquire-style fences (fence rw,w and fence r,rw) do NOT order store->load, so they are not enough for the Dekker pattern"
+(* EXPECT: Sometimes *)
+{
+0:x5=tail; 0:x6=sleeping;
+1:x5=tail; 1:x6=sleeping;
+}
+ P0           | P1           ;
+ ori x1,x0,1  | ori x1,x0,1  ;
+ fence rw,w   | fence rw,w   ;
+ sw x1,0(x5)  | sw x1,0(x6)  ;
+ lw x2,0(x6)  | lw x2,0(x5)  ;
+ fence r,rw   | fence r,rw   ;
+exists (0:x2=0 /\ 1:x2=0)

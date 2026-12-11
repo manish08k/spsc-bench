@@ -1,0 +1,13 @@
+PPC MP+lwsync+nofence
+"ablation: relaxed consume (no ctrl+isync)"
+(* EXPECT: Sometimes *)
+{
+0:r2=slot; 0:r4=tail;
+1:r2=slot; 1:r4=tail;
+}
+ P0           | P1           ;
+ li r1,1      | lwz r1,0(r4) ;
+ stw r1,0(r2) | lwz r3,0(r2) ;
+ lwsync       |              ;
+ stw r1,0(r4) |              ;
+exists (1:r1=1 /\ 1:r3=0)

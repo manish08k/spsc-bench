@@ -1,0 +1,13 @@
+RISCV REUSE+rel+rlx
+"ablation: producer loads head without the acquire fence"
+(* EXPECT: Sometimes *)
+{
+0:x5=slot; 0:x6=head;
+1:x5=slot; 1:x6=head;
+}
+ P0           | P1           ;
+ lw x1,0(x5)  | lw x1,0(x6)  ;
+ ori x4,x0,1  | ori x2,x0,2  ;
+ fence rw,w   | sw x2,0(x5)  ;
+ sw x4,0(x6)  |              ;
+exists (0:x1=2 /\ 1:x1=1)

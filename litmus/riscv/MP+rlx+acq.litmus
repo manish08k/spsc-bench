@@ -1,0 +1,12 @@
+RISCV MP+rlx+acq
+"ablation: relaxed publish (no fence rw,w)"
+(* EXPECT: Sometimes *)
+{
+0:x5=slot; 0:x6=tail;
+1:x5=slot; 1:x6=tail;
+}
+ P0           | P1           ;
+ ori x1,x0,1  | lw x1,0(x6)  ;
+ sw x1,0(x5)  | fence r,rw   ;
+ sw x1,0(x6)  | lw x2,0(x5)  ;
+exists (1:x1=1 /\ 1:x2=0)

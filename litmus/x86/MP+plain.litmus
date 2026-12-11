@@ -1,0 +1,8 @@
+X86 MP+plain
+"On x86-TSO the plain-MOV message-passing pattern is already forbidden: this is WHY weakened orderings pass on x86 hardware and need TSan/ARM reasoning to catch"
+(* EXPECT: Never *)
+{ x=0; y=0; }
+ P0          | P1          ;
+ MOV [x],$1  | MOV EAX,[y] ;
+ MOV [y],$1  | MOV EBX,[x] ;
+exists (1:EAX=1 /\ 1:EBX=0)

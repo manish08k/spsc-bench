@@ -1,0 +1,8 @@
+X86 SB+nofence
+"ablation: without MFENCE even x86-TSO allows the lost wakeup (store buffering is the one reordering TSO has)"
+(* EXPECT: Sometimes *)
+{ tail=0; sleeping=0; }
+ P0             | P1             ;
+ MOV [tail],$1  | MOV [sleeping],$1 ;
+ MOV EAX,[sleeping] | MOV EAX,[tail] ;
+exists (0:EAX=0 /\ 1:EAX=0)

@@ -1,0 +1,13 @@
+PPC REUSE+lwsync+nofence
+"ablation: producer loads head with no dependency/barrier before overwriting the slot"
+(* EXPECT: Sometimes *)
+{
+0:r2=slot; 0:r5=head;
+1:r2=slot; 1:r5=head;
+}
+ P0           | P1           ;
+ lwz r1,0(r2) | lwz r1,0(r5) ;
+ li r4,1      | li r6,2      ;
+ lwsync       | stw r6,0(r2) ;
+ stw r4,0(r5) |              ;
+exists (0:r1=2 /\ 1:r1=1)

@@ -1,0 +1,13 @@
+RISCV SB+fences
+"BlockingSpsc eventcount: store, seq_cst fence (fence rw,rw), load of the other flag. Lost wakeup forbidden"
+(* EXPECT: Never *)
+{
+0:x5=tail; 0:x6=sleeping;
+1:x5=tail; 1:x6=sleeping;
+}
+ P0           | P1           ;
+ ori x1,x0,1  | ori x1,x0,1  ;
+ sw x1,0(x5)  | sw x1,0(x6)  ;
+ fence rw,rw  | fence rw,rw  ;
+ lw x2,0(x6)  | lw x2,0(x5)  ;
+exists (0:x2=0 /\ 1:x2=0)

@@ -1,0 +1,12 @@
+AArch64 REUSE+str+ldar
+"ablation: consumer frees the slot with a plain store (release->relaxed). It can then read the producer's overwrite (load buffering)"
+(* EXPECT: Sometimes *)
+{
+0:X1=slot; 0:X3=head;
+1:X1=slot; 1:X3=head;
+}
+ P0           | P1           ;
+ LDR W0,[X1]  | LDAR W0,[X3] ;
+ MOV W4,#1    | MOV W2,#2    ;
+ STR W4,[X3]  | STR W2,[X1]  ;
+exists (0:X0=2 /\ 1:X0=1)

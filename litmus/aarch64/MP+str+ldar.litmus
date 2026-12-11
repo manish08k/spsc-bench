@@ -1,0 +1,13 @@
+AArch64 MP+str+ldar
+"ablation: producer publishes tail with a plain store (release->relaxed). The stale-slot read becomes possible"
+(* EXPECT: Sometimes *)
+{
+0:X1=slot; 0:X3=tail;
+1:X1=slot; 1:X3=tail;
+}
+ P0           | P1           ;
+ MOV W0,#1    | LDAR W0,[X3] ;
+ STR W0,[X1]  | LDR W2,[X1]  ;
+ MOV W4,#1    |              ;
+ STR W4,[X3]  |              ;
+exists (1:X0=1 /\ 1:X2=0)

@@ -1,0 +1,12 @@
+AArch64 SB+nofence
+"ablation: the same handshake WITHOUT the fences (only STLR / LDAR). Both sides can miss each other => lost wakeup"
+(* EXPECT: Sometimes *)
+{
+0:X1=tail; 0:X3=sleeping;
+1:X1=tail; 1:X3=sleeping;
+}
+ P0           | P1           ;
+ MOV W4,#1    | MOV W4,#1    ;
+ STLR W4,[X1] | STR W4,[X3]  ;
+ LDR W0,[X3]  | LDAR W0,[X1] ;
+exists (0:X0=0 /\ 1:X0=0)

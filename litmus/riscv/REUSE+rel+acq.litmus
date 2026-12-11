@@ -1,0 +1,13 @@
+RISCV REUSE+rel+acq
+"SPSC slot reuse: consumer reads slot, release-stores head; producer acquire-loads head, overwrites slot"
+(* EXPECT: Never *)
+{
+0:x5=slot; 0:x6=head;
+1:x5=slot; 1:x6=head;
+}
+ P0           | P1           ;
+ lw x1,0(x5)  | lw x1,0(x6)  ;
+ ori x4,x0,1  | fence r,rw   ;
+ fence rw,w   | ori x2,x0,2  ;
+ sw x4,0(x6)  | sw x2,0(x5)  ;
+exists (0:x1=2 /\ 1:x1=1)

@@ -1,0 +1,9 @@
+X86 SB+mfences
+"BlockingSpsc eventcount on x86: seq_cst fence = MFENCE. Lost wakeup forbidden"
+(* EXPECT: Never *)
+{ tail=0; sleeping=0; }
+ P0             | P1             ;
+ MOV [tail],$1  | MOV [sleeping],$1 ;
+ MFENCE         | MFENCE         ;
+ MOV EAX,[sleeping] | MOV EAX,[tail] ;
+exists (0:EAX=0 /\ 1:EAX=0)

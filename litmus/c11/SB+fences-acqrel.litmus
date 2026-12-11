@@ -1,0 +1,15 @@
+C SB+fences-acqrel
+"ablation: acq_rel fences are NOT enough for the Dekker pattern; the fence must be seq_cst"
+(* EXPECT: Sometimes *)
+{ }
+P0 (atomic_int* tail, atomic_int* sleeping) {
+  atomic_store_explicit(tail, 1, memory_order_release);
+  atomic_thread_fence(memory_order_acq_rel);
+  int r0 = atomic_load_explicit(sleeping, memory_order_relaxed);
+}
+P1 (atomic_int* tail, atomic_int* sleeping) {
+  atomic_store_explicit(sleeping, 1, memory_order_relaxed);
+  atomic_thread_fence(memory_order_acq_rel);
+  int r0 = atomic_load_explicit(tail, memory_order_acquire);
+}
+exists (0:r0=0 /\ 1:r0=0)
